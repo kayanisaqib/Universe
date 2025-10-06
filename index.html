@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Universe Core v4</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(ellipse at center, #000 0%, #111 100%);
+    }
+    canvas {
+      display: block;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="universe"></canvas>
+  <script>
+    const canvas = document.getElementById("universe");
+    const ctx = canvas.getContext("2d");
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const G = 0.1;
+    const star = { x: canvas.width / 2, y: canvas.height / 2, mass: 10000 };
+    const planets = [];
+    const moons = [];
+    const stars = [];
+    const rain = [];
+    const snow = [];
+    const galaxies = [];
+    const asteroids = [];
+    let blackHole = null;
+
+    let weatherActive = false;
+    let stormMode = false;
+    let lightningActive = false;
+    let systemDrift = { x: -0.1, y: 0.05 };
+
+    for (let i = 0; i < 200; i++) {
+      stars.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: Math.random() * 1.5 + 0.5,
+        alpha: Math.random(),
+        driftX: systemDrift.x,
+        driftY: systemDrift.y
+      });
+    }
+
+    for (let i = 0; i < 3; i++) {
+      galaxies.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        angle: 0,
+        radius: 60 + Math.random() * 40,
+        speed: 0.002 + Math.random() * 0.004,
+        color: `rgba(${100 + i * 50},${50 + i * 50},255,0.3)`
+      });
+    }
+
+    function spawnPlanet(x, y, vx, vy, color) {
+      const planet = { x, y, vx, vy, mass: 10, color, trail: [] };
+      planets.push(planet);
+      moons.push({
+        parent: planet,
+        angle: 0,
+        radius: 30,
+        speed: 0.05,
+        color: "white"
+      });
+    }
+
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      const dist = 100 + i * 40;
+      const x = star.x + Math.cos(angle) * dist;
+      const y = star.y + Math.sin(angle) * dist;
+      const speed = 1.5 - i * 0.1;
+      spawnPlanet(x, y, -Math.sin(angle) * speed, Math.cos(angle) * speed, `hsl(${i * 45}, 100%, 50%)`);
+    }
+
+    function update(p) {
+      const dx = star.x - p.x;
+      const dy = star.y - p.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const force = (G * star.mass * p.mass) / (dist * dist);
+      const ax = force * (dx / dist) / p.mass;
+      const ay = force * (dy / dist) / p.mass;
+      p.vx += ax;
+      p.vy += ay;
+      p.x += p.vx + systemDrift.x;
+      p.y += p.vy + systemDrift.y;
+      p.trail.push({ x: p.x, y: p.y });
+      if (p.trail.length > 50) p.trail.shift();
+    }
+
+    function triggerLightningThenWeather() {
+      lightningActive = true;
+      setTimeout(() => {
+        lightningActive = false;
+        triggerWeather();
+      }, 5000);
+    }
+
+    function triggerWeather() {
+      weatherActive = true;
+      stormMode = Math.random() < 0.5;
+      rain.length = 0;
+      snow.length = 0;
+      const count = stormMode ? 200 : 100;
+      for (let i = 0; i < count; i++) {
+        rain.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, speed: 4 + Math.random() * 2 });
+        snow.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, drift: Math.random() * 2 - 1, fall: 1 + Math.random() * 1.5 });
+      }
+      setTimeout(() => {
+        weatherActive = false;
+      }, stormMode ? 5000 : 3000);
+    }
+
+    function spawnAsteroid() {
+      asteroids.push({
+        x: Math.random() * canvas.width,
+        y: -20,
+        vx: systemDrift.x,
+        vy: 2 + Math.random() * 2,
+        size: 4 + Math.random() * 4
+      });
+    }
+
+    function spawnBlackHole() {
+      blackHole = {
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        radius: 60,
+        life: 8000
+      };
+      setTimeout(() => {
+        blackHole = null;
+      }, blackHole.life);
+    }
+
+    function scheduleEvents() {
+      setInterval(() => triggerLightningThenWeather(), 8000 + Math.random() * 4000);
+      setInterval(() => spawnAsteroid(), 12000 + Math.random() * 4000);
+      setInterval(() => spawnBlackHole(), 30000 + Math.random() * 15000);
+    }
+
+    scheduleEvents();
+
+    function draw() {
+      ctx.fillStyle = blackHole ? "rgba(0,0,0,0.6)" : "rgba(0,0,0,0.2)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let s of stars) {
+        s.x += s.driftX;
+        s.y += s.driftY;
+        if (s.x < 0) s.x = canvas.width;
+        if (s.x > canvas.width) s.x = 0;
+        if (s.y < 0) s.y = canvas.height;
+        if (s.y > canvas.height) s.y = 0;
+        ctx.fillStyle = `rgba(255,255,255,${s.alpha})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (let g of galaxies) {
+        g.angle += g.speed;
+        for (let i = 0; i < 10; i++) {
+          const angle = g.angle + i * 0.6;
+          const x = g.x + Math.cos(angle) * g.radius * (i / 10);
+          const y = g.y + Math.sin(angle) * g.radius * (i / 10);
+          ctx.fillStyle = g.color;
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      if (lightningActive) {
+        ctx.fillStyle = "rgba(255,255,255,0.2)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = "rgba(255,255,255,0.8)";
+        for (let i = 0; i < 3; i++) {
+          const x = Math.random() * canvas.width;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x + Math.random() * 20 - 10, canvas.height);
+          ctx.stroke();
+        }
+      }
+
+      if (weatherActive) {
+        ctx.strokeStyle = stormMode ? "rgba(173,216,230,0.8)" : "rgba(173,216,230,0.5)";
+        for (let r of rain) {
+          ctx.beginPath();
+          ctx.moveTo(r.x, r.y);
+          ctx.lineTo(r.x, r.y + 10);
+          ctx.stroke();
+          r.y += r.speed;
+          if (r.y > canvas.height) r.y = 0;
+        }
+        ctx.fillStyle = "rgba(255,255,255,0.6)";
+        for (let s of snow) {
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 2, 0, Math.PI * 2);
+          ctx.fill();
+          s.x += s.drift;
+          s.y += s.fall;
+          if (s.y > canvas.height) s.y = 0;
+          if (s.x < 0 || s.x > canvas.width) s.x = Math.random() * canvas.width;
+        }
+      }
+
+      for (let a of asteroids) {
+        a.x += a.vx;
+        a.y += a.vy;
+        ctx.fillStyle = "gray";
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, a.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (blackHole) {
+        ctx.fillStyle = "black";
+        ctx.beginPath();
+        ctx.arc(blackHole.x, blackHole.y, blackHole.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const gradient = ctx.createRadialGradient(star.x, star.y, 0, star.x, star.y, 80);
+      gradient.addColorStop(0, "rgba(255,255,100,0.9)");
+      gradient.addColorStop(0.5, "rgba(255,200,50,0.5)");
+      gradient.addColorStop(1, "transparent");
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(star.x, star.y, 80, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let p of planets) {
+        update(p);
+        ctx.strokeStyle = p.color;
+        ctx.beginPath();
+        for (let i = 0; i < p.trail.length - 1; i++) {
+          const pt1 = p.trail[i];
+          const pt2 = p.trail[i + 1];
+          ctx.moveTo(pt1.x, pt1.y);
+          ctx.lineTo(pt2.x, pt2.y);
+        }
+        ctx.stroke();
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (let m of moons) {
+        m.angle += m.speed;
+        const mx = m.parent.x + Math.cos(m.angle) * m.radius;
+        const my = m.parent.y + Math.sin(m.angle) * m.radius;
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.arc(mx, my, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    draw();
+  </script>
+</body>
+</html>
